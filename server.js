@@ -10,21 +10,42 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// transporter setup
+/**
+ * ✅ cPanel SMTP Transporter
+ * (NOT Gmail)
+ */
 const transporter = nodemailer.createTransport({
-  service: "gmail",
+  host: process.env.SMTP_HOST, // mail.yourdomain.com
+  port: Number(process.env.SMTP_PORT), // 465 or 587
+  secure: process.env.SMTP_PORT == "465", // true for 465, false for 587
   auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
+    user: process.env.EMAIL_USER, // your cPanel email
+    pass: process.env.EMAIL_PASS, // email password
+    },
+   tls: {
+    rejectUnauthorized: false, // 🔥 IMPORTANT FIX
   },
 });
 
-// route
+/**
+ * Test SMTP connection (optional but useful)
+ */
+transporter.verify((error, success) => {
+  if (error) {
+    console.log("❌ SMTP Error:", error);
+  } else {
+    console.log("✅ SMTP Ready to send emails");
+  }
+});
+
+/**
+ * Contact Route
+ */
 app.post("/api/contact", async (req, res) => {
   const { name, email, company, service, budget, timeline, message } = req.body;
 
   try {
-    // mail to YOU
+    // 📩 EMAIL TO YOU
     await transporter.sendMail({
       from: `"MrBitX Contact" <${process.env.EMAIL_USER}>`,
       to: process.env.EMAIL_USER,
@@ -41,28 +62,34 @@ app.post("/api/contact", async (req, res) => {
       `,
     });
 
-    // auto reply to client
+    // 📩 AUTO REPLY TO CLIENT
     await transporter.sendMail({
-      from: process.env.EMAIL_USER,
+      from: `"MrBitX Team" <${process.env.EMAIL_USER}>`,
       to: email,
       subject: "We received your message - MrBitX",
       html: `
-        <p>Hi ${name},</p>
-        <p>Thanks for reaching out to MrBitX 🚀</p>
-        <p>We’ll review your project and reply within 24 hours.</p>
+        <h3>Hi ${name},</h3>
+        <p>Thanks for contacting <b>MrBitX</b> 🚀</p>
+        <p>We received your project details and will reply within 24 hours.</p>
         <br/>
         <p>— MrBitX Team</p>
       `,
     });
 
-    res.status(200).json({ success: true });
+    return res.status(200).json({ success: true });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ success: false });
+    console.log("❌ EMAIL ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      error: error.message,
+    });
   }
 });
 
-// health check
+/**
+ * Health check
+ */
 app.get("/", (req, res) => {
   res.send("API Running 🚀");
 });
